@@ -3161,7 +3161,8 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
     match (completion.peek(), p.completion_overlay.then(|| overlay_origin.peek()).flatten()) {
         (Some(sess), Some((ox, oy))) => {
             let (w, x, y) = completion::popup_parts(&sess, &frame);
-            pebbles::widgets::show_passive(w, ox + x, oy + y);
+            // Flips above the caret line / shifts left when the list would pass the window edge.
+            pebbles::widgets::show_passive_flip(w, ox + x, oy + y, oy + y - 2.0 - frame.line_px);
             overlay_shown.set(true);
         }
         (Some(sess), None) => completion_slot = Some(completion::popup(&sess, &frame)),
