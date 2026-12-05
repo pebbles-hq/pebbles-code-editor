@@ -1881,6 +1881,13 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
         {
             let h = handle.clone();
             focus.register_code_editor_bubbling(Rc::new(move |k: KeyInput| h(k, false)));
+            // Opt-ins for form-field editors (Gravel's expression fields): a Tab stop, and Tab leaves.
+            if p.tab_stop {
+                focus.join_focus_order();
+            }
+            if p.tab_moves_focus {
+                focus.set_wants_tab(false);
+            }
         }
         *builtin_run.borrow_mut() = Some(handle.clone());
         // Host-added chords for built-ins (`Keymap::bind`), active only while focused.

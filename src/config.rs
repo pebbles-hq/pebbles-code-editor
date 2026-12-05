@@ -149,6 +149,8 @@ pub fn code_editor(code: Signal<String>) -> CodeEditor {
         gutter: true,
         read_only: false,
         autofocus: false,
+        tab_stop: false,
+        tab_moves_focus: false,
         current_line: true,
         context_menu: true,
         tab_size: 4,
@@ -258,6 +260,8 @@ pub struct CodeEditor {
     gutter: bool,
     read_only: bool,
     autofocus: bool,
+    tab_stop: bool,
+    tab_moves_focus: bool,
     current_line: bool,
     context_menu: bool,
     tab_size: usize,
@@ -435,6 +439,17 @@ impl CodeEditor {
     /// Grab keyboard focus (and show the caret) on mount.
     pub fn autofocus(mut self) -> Self {
         self.autofocus = true;
+        self
+    }
+    /// Make the editor a Tab stop (default false: Tab skips it, as for a code editor tab).
+    pub fn tab_stop(mut self, yes: bool) -> Self {
+        self.tab_stop = yes;
+        self
+    }
+    /// Tab / Shift+Tab inside the editor move focus on instead of indenting (default
+    /// false). For single-line and form-field editors; pair it with [`tab_stop`](Self::tab_stop).
+    pub fn tab_moves_focus(mut self, yes: bool) -> Self {
+        self.tab_moves_focus = yes;
         self
     }
     /// Highlight the line the caret is on (default true).
@@ -1059,6 +1074,8 @@ pub(crate) struct Props {
     pub(crate) gutter: bool,
     pub(crate) read_only: bool,
     pub(crate) autofocus: bool,
+    pub(crate) tab_stop: bool,
+    pub(crate) tab_moves_focus: bool,
     pub(crate) history: Option<crate::edit::DocumentHistory>,
     pub(crate) current_line: bool,
     pub(crate) context_menu: bool,
@@ -1204,6 +1221,8 @@ impl From<CodeEditor> for Props {
             gutter: e.gutter,
             read_only: e.read_only,
             autofocus: e.autofocus,
+            tab_stop: e.tab_stop,
+            tab_moves_focus: e.tab_moves_focus,
             history: e.history,
             current_line: e.current_line,
             context_menu: e.context_menu,
