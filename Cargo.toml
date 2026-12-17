@@ -22,7 +22,7 @@ categories = ["gui", "text-editors"]
 [dependencies]
 # Pinned to a reviewed framework commit — `cargo update` won't silently ingest an
 # unreviewed `main` HEAD. Bump the rev deliberately when adopting framework changes.
-pebbles = { git = "https://github.com/pebbles-hq/pebbles", rev = "9e848899345065f12e75c9afe050c045ac9c36a7" }
+pebbles = { git = "https://github.com/pebbles-hq/pebbles", rev = "5eabfd91fb82442fc578fbe42521885587b348d7" }
 # The document store: a rope for O(log n) splice + line indexing on large files.
 ropey = "1"
 # Regex search mode (find/replace). Plain + whole-word search need no engine.
@@ -49,7 +49,7 @@ tree-sitter-sequel = { version = "0.3", optional = true }
 
 [dev-dependencies]
 # Headless harness (semantics queries, chord presses through the shell's key routing).
-pebbles-testing = { git = "https://github.com/pebbles-hq/pebbles", rev = "9e848899345065f12e75c9afe050c045ac9c36a7" }
+pebbles-testing = { git = "https://github.com/pebbles-hq/pebbles", rev = "5eabfd91fb82442fc578fbe42521885587b348d7" }
 
 [features]
 default = ["tree-sitter"]
