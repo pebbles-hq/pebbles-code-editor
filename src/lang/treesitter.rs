@@ -507,13 +507,11 @@ pub struct Session {
     prefetch: Option<(u64, std::sync::mpsc::Receiver<(usize, Vec<Token>)>)>,
 }
 
-/// A parse running on a background thread: the text it parses, where the tree arrives,
-/// and (an edit's reparse) the edited previous tree to diff structure against.
+/// A parse running on a background thread: the text it parses, and where the tree arrives
+/// together with whether its structure differs from the tree it was parsed from.
 struct Pending {
     text: String,
-    rx: std::sync::mpsc::Receiver<Option<Tree>>,
-    base: Option<Tree>,
-    lines_changed: bool,
+    rx: std::sync::mpsc::Receiver<(Option<Tree>, bool)>,
 }
 
 /// Documents at least this large parse off the UI thread — the first parse, and every
@@ -546,16 +544,11 @@ impl Session {
     fn poll_pending(&mut self) {
         let Some(p) = &self.pending else { return };
         match p.rx.try_recv() {
-            Ok(tree) => {
-                let p = self.pending.take().expect("pending");
-                let changed = match (&p.base, tree.as_ref()) {
-                    (Some(old), Some(new)) => {
-                        p.lines_changed || old.changed_ranges(new).next().is_some()
-                    }
-                    _ => true,
-                };
+            Ok((tree, changed)) => {
                 self.tree = tree;
-                self.text = p.text;
+                if let Some(p) = self.pending.take() {
+                    self.text = p.text;
+                }
                 self.version = self.version.wrapping_add(1);
                 if changed {
                     self.structure_version = self.structure_version.wrapping_add(1);
@@ -572,7 +565,6 @@ impl Session {
         let language = self.grammar.language.clone();
         let text = src.to_string();
         let copy = text.clone();
-        let from = base.clone();
         let spawned = std::thread::Builder::new()
             .name("syntax-parse".into())
             .spawn(move || {
@@ -580,16 +572,19 @@ impl Session {
                 let tree = parser
                     .set_language(&language)
                     .ok()
-                    .and_then(|()| parser.parse(&copy, from.as_ref()));
-                let _ = tx.send(tree);
+                    .and_then(|()| parser.parse(&copy, base.as_ref()));
+                // Compared here, not where the tree lands: it walks both trees, which took
+                // 60-75 ms of the UI thread per keystroke in a 100,000-line file.
+                let changed = match (&base, tree.as_ref()) {
+                    (Some(old), Some(new)) => {
+                        lines_changed || old.changed_ranges(new).next().is_some()
+                    }
+                    _ => true,
+                };
+                let _ = tx.send((tree, changed));
             });
         if spawned.is_ok() {
-            self.pending = Some(Pending {
-                text,
-                rx,
-                base,
-                lines_changed,
-            });
+            self.pending = Some(Pending { text, rx });
         }
         spawned.is_ok()
     }
@@ -1230,8 +1225,6 @@ mod tests {
         s.pending = Some(Pending {
             text: src.clone(),
             rx,
-            base: None,
-            lines_changed: true,
         });
         assert!(s.highlight_range("", 40_000..40_100).is_empty());
         assert!(
