@@ -325,7 +325,9 @@ type GrammarCell = Arc<OnceLock<Option<Arc<GrammarDef>>>>;
 fn cell(id: &'static str) -> GrammarCell {
     static GRAMMARS: OnceLock<Mutex<HashMap<&'static str, GrammarCell>>> = OnceLock::new();
     let map = GRAMMARS.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut m = map.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut m = map
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     m.entry(id).or_default().clone()
 }
 
@@ -334,7 +336,13 @@ fn cell(id: &'static str) -> GrammarCell {
 pub fn grammar(name: &str) -> Option<Arc<GrammarDef>> {
     let id = canonical_id(name)?;
     cell(id)
-        .get_or_init(|| specs().into_iter().find(|s| s.id == id).and_then(|s| build(&s).ok()).map(Arc::new))
+        .get_or_init(|| {
+            specs()
+                .into_iter()
+                .find(|s| s.id == id)
+                .and_then(|s| build(&s).ok())
+                .map(Arc::new)
+        })
         .clone()
 }
 
@@ -346,9 +354,11 @@ pub fn prewarm(name: &str) {
     if cell(id).get().is_some() {
         return;
     }
-    let _ = std::thread::Builder::new().name(format!("grammar-{id}")).spawn(move || {
-        let _ = grammar(id);
-    });
+    let _ = std::thread::Builder::new()
+        .name(format!("grammar-{id}"))
+        .spawn(move || {
+            let _ = grammar(id);
+        });
 }
 
 fn build(s: &Spec) -> Result<GrammarDef, String> {
@@ -539,7 +549,9 @@ impl Session {
             Ok(tree) => {
                 let p = self.pending.take().expect("pending");
                 let changed = match (&p.base, tree.as_ref()) {
-                    (Some(old), Some(new)) => p.lines_changed || old.changed_ranges(new).next().is_some(),
+                    (Some(old), Some(new)) => {
+                        p.lines_changed || old.changed_ranges(new).next().is_some()
+                    }
                     _ => true,
                 };
                 self.tree = tree;
@@ -561,13 +573,23 @@ impl Session {
         let text = src.to_string();
         let copy = text.clone();
         let from = base.clone();
-        let spawned = std::thread::Builder::new().name("syntax-parse".into()).spawn(move || {
-            let mut parser = Parser::new();
-            let tree = parser.set_language(&language).ok().and_then(|()| parser.parse(&copy, from.as_ref()));
-            let _ = tx.send(tree);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("syntax-parse".into())
+            .spawn(move || {
+                let mut parser = Parser::new();
+                let tree = parser
+                    .set_language(&language)
+                    .ok()
+                    .and_then(|()| parser.parse(&copy, from.as_ref()));
+                let _ = tx.send(tree);
+            });
         if spawned.is_ok() {
-            self.pending = Some(Pending { text, rx, base, lines_changed });
+            self.pending = Some(Pending {
+                text,
+                rx,
+                base,
+                lines_changed,
+            });
         }
         spawned.is_ok()
     }
@@ -655,7 +677,14 @@ impl SyntaxSession for Session {
                 return;
             }
         }
-        let next = self.parser.parse(src, if incremental { self.tree.as_ref() } else { None });
+        let next = self.parser.parse(
+            src,
+            if incremental {
+                self.tree.as_ref()
+            } else {
+                None
+            },
+        );
         // Did the syntax STRUCTURE change (not just a token's text)? Typing inside an
         // identifier or a string doesn't — then syntax-derived data (fold regions) stands.
         let changed = match (incremental, self.tree.as_ref(), next.as_ref()) {
@@ -682,6 +711,11 @@ impl SyntaxSession for Session {
         let Some(tree) = self.tree.as_ref() else {
             return Vec::new();
         };
+        // While a background parse runs the tree is of an older text: past the end of a shorter one it would read
+        // bytes that are gone. The text shows plain until the parse lands.
+        if self.text != src && tree.root_node().end_byte() > src.len() {
+            return Vec::new();
+        }
         let start = range.start.min(src.len());
         let end = range.end.clamp(start, src.len());
         let mut paint: Vec<Paint> = vec![None; end - start];
@@ -751,24 +785,32 @@ impl SyntaxSession for Session {
     }
 
     fn prefetch(&mut self, src: &str, ranges: Vec<(usize, Range<usize>)>) {
-        if ranges.is_empty() || self.prefetch.is_some() || self.pending.is_some() || self.text != src {
+        if ranges.is_empty()
+            || self.prefetch.is_some()
+            || self.pending.is_some()
+            || self.text != src
+        {
             return;
         }
-        let Some(tree) = self.tree.clone() else { return };
+        let Some(tree) = self.tree.clone() else {
+            return;
+        };
         let (tx, rx) = std::sync::mpsc::channel();
         let grammar = self.grammar.clone();
         let text = src.to_string();
-        let spawned = std::thread::Builder::new().name("syntax-highlight".into()).spawn(move || {
-            for (id, r) in ranges {
-                let start = r.start.min(text.len());
-                let end = r.end.clamp(start, text.len());
-                let mut paint: Vec<Paint> = vec![None; end - start];
-                paint_layer(&grammar, &tree, &text, start..end, &mut paint, 0);
-                if tx.send((id, runs(&paint, start))).is_err() {
-                    return;
+        let spawned = std::thread::Builder::new()
+            .name("syntax-highlight".into())
+            .spawn(move || {
+                for (id, r) in ranges {
+                    let start = r.start.min(text.len());
+                    let end = r.end.clamp(start, text.len());
+                    let mut paint: Vec<Paint> = vec![None; end - start];
+                    paint_layer(&grammar, &tree, &text, start..end, &mut paint, 0);
+                    if tx.send((id, runs(&paint, start))).is_err() {
+                        return;
+                    }
                 }
-            }
-        });
+            });
         if spawned.is_ok() {
             self.prefetch = Some((self.version, rx));
         }
@@ -776,7 +818,9 @@ impl SyntaxSession for Session {
 
     fn take_prefetched(&mut self) -> Vec<(usize, Vec<Token>)> {
         self.poll_pending();
-        let Some((ver, rx)) = &self.prefetch else { return Vec::new() };
+        let Some((ver, rx)) = &self.prefetch else {
+            return Vec::new();
+        };
         if *ver != self.version || self.pending.is_some() {
             // Highlighted against a superseded parse: drop it (the thread stops on send).
             self.prefetch = None;
@@ -1171,6 +1215,29 @@ mod tests {
         assert!(
             toks.iter()
                 .all(|t| t.start >= 500 && t.start + t.len <= 600)
+        );
+    }
+
+    /// Select all and delete in a big file while its background parse is still running.
+    #[test]
+    fn a_text_cut_short_during_a_background_parse_is_plain_until_it_lands() {
+        let src = "fn a() { let b = 1; }\n".repeat(4000);
+        let mut s = Session::new("rust").unwrap();
+        s.background = false;
+        s.update(&src);
+        // A parse that has not landed (the sender stays alive).
+        let (_tx, rx) = std::sync::mpsc::channel();
+        s.pending = Some(Pending {
+            text: src.clone(),
+            rx,
+            base: None,
+            lines_changed: true,
+        });
+        assert!(s.highlight_range("", 40_000..40_100).is_empty());
+        assert!(
+            s.highlight_range("fn", 0..2)
+                .iter()
+                .all(|t| t.start + t.len <= 2)
         );
     }
 

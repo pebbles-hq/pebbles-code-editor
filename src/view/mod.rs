@@ -690,7 +690,11 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
     // (it re-scanned — and copied — the whole prefix on every window change while scrolling).
     #[allow(clippy::type_complexity)]
     let bracket_cache: Signal<Rc<RefCell<(usize, Vec<(char, char)>, Vec<(usize, i64)>)>>> =
-        create_signal(Rc::new(RefCell::new((0usize, Vec::new(), vec![(0usize, 0_i64)]))));
+        create_signal(Rc::new(RefCell::new((
+            0usize,
+            Vec::new(),
+            vec![(0usize, 0_i64)],
+        ))));
     // Incremental syntax session (tree-sitter languages), keyed by language name so a
     // language switch starts a fresh parse. Survives re-renders.
     #[allow(clippy::type_complexity)]
@@ -706,8 +710,17 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
     // (a full re-highlight per slice per frame).
     // Session highlight blocks: ((parse version, text identity), block index → tokens).
     #[allow(clippy::type_complexity)]
-    let hl_blocks: Signal<Rc<RefCell<((u64, Rc<String>), std::collections::HashMap<usize, Rc<Vec<Token>>>)>>> =
-        create_signal(Rc::new(RefCell::new(((u64::MAX, Rc::new(String::new())), std::collections::HashMap::new()))));
+    let hl_blocks: Signal<
+        Rc<
+            RefCell<(
+                (u64, Rc<String>),
+                std::collections::HashMap<usize, Rc<Vec<Token>>>,
+            )>,
+        >,
+    > = create_signal(Rc::new(RefCell::new((
+        (u64::MAX, Rc::new(String::new())),
+        std::collections::HashMap::new(),
+    ))));
     let win_tok_cache: Signal<Rc<RefCell<Vec<WinTokCache>>>> =
         create_signal(Rc::new(RefCell::new(Vec::new())));
     // Imperative scroll handles — drive caret-into-view autoscroll (only used when a fixed
@@ -2304,7 +2317,8 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
             // The wrap width is the text area: the viewport minus the gutter, the side panels and
             // the vertical scrollbar's strip (text never runs under the bar).
             // (The overview ruler is drawn inside the bar.)
-            let side = if p.scrollbars { scrollbar::SIZE } else { 0.0 } + if p.minimap { 84.0 } else { 0.0 };
+            let side = if p.scrollbars { scrollbar::SIZE } else { 0.0 }
+                + if p.minimap { 84.0 } else { 0.0 };
             (((bounds.width() - gutter_w_est - side - pad_l * 2.0) / advance).floor() as isize)
                 .max(8) as usize
         } else {
@@ -2730,7 +2744,9 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
             );
             let lang = p.language.as_ref().map(|l| l.name().to_string());
             if let Some((_, _, _, t)) = cache.borrow().iter().find(|(k, text, lg, _)| {
-                *k == key && *lg == lang && (Rc::ptr_eq(text, &src_rc) || text.as_str() == src.as_str())
+                *k == key
+                    && *lg == lang
+                    && (Rc::ptr_eq(text, &src_rc) || text.as_str() == src.as_str())
             }) {
                 return (hclip, t.clone());
             }
@@ -2779,7 +2795,11 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
                         } else if bc.0.0 == u64::MAX {
                             0
                         } else {
-                            let at = old.bytes().zip(src.bytes()).take_while(|(a, b)| a == b).count();
+                            let at = old
+                                .bytes()
+                                .zip(src.bytes())
+                                .take_while(|(a, b)| a == b)
+                                .count();
                             li.line_of(&src, at.min(src.len()))
                         };
                         bc.1.retain(|&b, _| (b + 1) * BLOCK <= keep_lines);
@@ -2908,7 +2928,8 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
                 }
                 let at_cp = c.2.partition_point(|&(b, _)| b <= lo) - 1;
                 let (cp, cp_depth) = c.2[at_cp];
-                let mut depth = crate::highlight::bracket_depth_from(cp_depth, &src[cp..lo], &color_pairs);
+                let mut depth =
+                    crate::highlight::bracket_depth_from(cp_depth, &src[cp..lo], &color_pairs);
                 if lo > cp {
                     c.2.insert(at_cp + 1, (lo, depth));
                     if c.2.len() > 256 {
@@ -2937,7 +2958,9 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
             {
                 let mut c = cache.borrow_mut();
                 // A new text invalidates every window; keep the 4 most recent otherwise.
-                c.retain(|(_, text, _, _)| Rc::ptr_eq(text, &src_rc) || text.as_str() == src.as_str());
+                c.retain(|(_, text, _, _)| {
+                    Rc::ptr_eq(text, &src_rc) || text.as_str() == src.as_str()
+                });
                 if c.len() >= 4 {
                     c.remove(0);
                 }
@@ -3165,7 +3188,12 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
         }
     }
     let mut completion_slot = None;
-    match (completion.peek(), p.completion_overlay.then(|| overlay_origin.peek()).flatten()) {
+    match (
+        completion.peek(),
+        p.completion_overlay
+            .then(|| overlay_origin.peek())
+            .flatten(),
+    ) {
         (Some(sess), Some((ox, oy))) => {
             let (w, x, y) = completion::popup_parts(&sess, &frame);
             // Flips above the caret line / shifts left when the list would pass the window edge.
@@ -3490,7 +3518,7 @@ fn render_editor_body(props: &Rc<Props>) -> AnyWidget {
         - if p.minimap { 84.0 } else { 0.0 }
         - 1.0
         - if p.scrollbars { scrollbar::SIZE } else { 0.0 })
-        .max(0.0);
+    .max(0.0);
     let content_w = if wrap_cols > 0 {
         None
     } else {
