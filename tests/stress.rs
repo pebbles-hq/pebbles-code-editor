@@ -314,6 +314,11 @@ fn hundred_thousand_lines_parse_and_edit_latency() {
     let mut s = Session::new("rust").expect("rust grammar");
     let t = Instant::now();
     s.update(&src);
+    // A document this large parses on a worker: its colours arrive when that lands.
+    while s.highlight_range(&src, 0..200).is_empty() {
+        assert!(t.elapsed().as_secs() < 60, "the first parse never landed");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     let parse = t.elapsed();
     println!("initial parse, 100k lines           {:7.3} ms", ms(parse));
     let mid = src.len() / 2;
