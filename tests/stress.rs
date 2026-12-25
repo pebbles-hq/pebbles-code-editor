@@ -267,6 +267,10 @@ fn ten_thousand_lines_typing_selection_scrolling() {
 // every char. Now the line index is maintained by edit delta (`src/lines.rs`), the identity
 // display map is lazy and the diff is a byte-level prefix/suffix trim.
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "timed against real budgets: run with --release"
+)]
 fn keystroke_cost_does_not_scale_with_document_size() {
     // Same work on a 1,000- and a 10,000-line file. An O(n)-per-keystroke path (whole-
     // document scan, re-highlight, re-layout) makes the big one ~10x slower; allow 2.5x.
@@ -307,6 +311,10 @@ fn ten_thousand_lines_tree_sitter_typing() {
 /// 100,000 lines: initial parse, then incremental edit latency (reparse + viewport
 /// highlight), and full editor frames while typing with tree-sitter on.
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "timed against real budgets: run with --release"
+)]
 fn hundred_thousand_lines_parse_and_edit_latency() {
     use pebbles_code_editor::lang::{SyntaxSession, treesitter::Session};
     const LINES: usize = 100_000;
@@ -314,6 +322,11 @@ fn hundred_thousand_lines_parse_and_edit_latency() {
     let mut s = Session::new("rust").expect("rust grammar");
     let t = Instant::now();
     s.update(&src);
+    // A document this large parses on a worker: its colours arrive when that lands.
+    while s.highlight_range(&src, 0..200).is_empty() {
+        assert!(t.elapsed().as_secs() < 60, "the first parse never landed");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     let parse = t.elapsed();
     println!("initial parse, 100k lines           {:7.3} ms", ms(parse));
     let mid = src.len() / 2;

@@ -6,7 +6,10 @@ use pebbles::prelude::*;
 use pebbles::render::TextEnv;
 use pebbles_code_editor::code_editor;
 
-const SIZE: Size = Size { width: 500.0, height: 300.0 };
+const SIZE: Size = Size {
+    width: 500.0,
+    height: 300.0,
+};
 
 fn settle(ui: &mut Ui, env: &mut TextEnv) {
     for _ in 0..4 {
@@ -28,11 +31,23 @@ fn mount(root: AnyWidget) -> (Ui, TextEnv) {
 #[test]
 fn tab_stop_editor_joins_the_order_and_tab_leaves_it() {
     let text = create_root_signal(String::from("a"));
-    let (mut ui, mut env) = mount(code_editor(text).tab_stop(true).tab_moves_focus(true).height(40.0).into_widget());
-    assert_eq!(pebbles::core::focus::registered_nodes(ui.window_id()).len(), 1);
+    let (mut ui, mut env) = mount(
+        code_editor(text)
+            .tab_stop(true)
+            .tab_moves_focus(true)
+            .height(40.0)
+            .into_widget(),
+    );
+    assert_eq!(
+        pebbles::core::focus::registered_nodes(ui.window_id()).len(),
+        1
+    );
     ui.focus_move(true);
     assert!(pebbles::core::focus::editor_is_focused());
-    assert!(!pebbles::core::focus::focused_wants_tab(), "Tab moves focus on");
+    assert!(
+        !pebbles::core::focus::focused_wants_tab(),
+        "Tab moves focus on"
+    );
     settle(&mut ui, &mut env);
 }
 
@@ -41,7 +56,10 @@ fn tab_stop_editor_without_tab_moves_focus_still_indents() {
     let text = create_root_signal(String::from("a"));
     let (mut ui, _env) = mount(code_editor(text).tab_stop(true).height(40.0).into_widget());
     ui.focus_move(true);
-    assert!(pebbles::core::focus::focused_wants_tab(), "multi-line: Tab stays indent");
+    assert!(
+        pebbles::core::focus::focused_wants_tab(),
+        "multi-line: Tab stays indent"
+    );
 }
 
 #[test]

@@ -45,6 +45,10 @@ jobs:
         # (SHOT=) needs a GPU and isn't exercised here.
         run: cargo test --workspace
 
+      - name: Typing speed (optimised build)
+        # Timings only mean something optimised and one at a time: an unoptimised build sharing
+        # the runner's cores with other tests reports the runner, not the editor.
+        run: cargo test --release --test stress -- --test-threads=1 --nocapture
 
       - name: Docs
         run: cargo doc --no-deps --workspace
