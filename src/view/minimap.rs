@@ -85,7 +85,13 @@ thread_local! {
 }
 
 /// One line's same-coloured runs of non-whitespace `(x0, x1, colour)`.
-fn line_blocks(f: &Frame, text: &str, start: usize, max_cols: usize, fg: Color) -> Vec<(f64, f64, Color)> {
+fn line_blocks(
+    f: &Frame,
+    text: &str,
+    start: usize,
+    max_cols: usize,
+    fg: Color,
+) -> Vec<(f64, f64, Color)> {
     let tokens = f.tokens;
     let mut ti = tokens.partition_point(|t| t.start + t.len <= start);
     let mut out = Vec::new();
@@ -94,7 +100,11 @@ fn line_blocks(f: &Frame, text: &str, start: usize, max_cols: usize, fg: Color) 
     let mut byte = start;
     let flush = |run: &mut Option<(usize, Color)>, end: usize, out: &mut Vec<(f64, f64, Color)>| {
         if let Some((c0, color)) = run.take() {
-            out.push((PAD_L + c0 as f64 * CHAR_W, PAD_L + end as f64 * CHAR_W, with_alpha(color, INK_ALPHA)));
+            out.push((
+                PAD_L + c0 as f64 * CHAR_W,
+                PAD_L + end as f64 * CHAR_W,
+                with_alpha(color, INK_ALPHA),
+            ));
         }
     };
     let ts = f.li.tab_size().max(1);
@@ -113,7 +123,11 @@ fn line_blocks(f: &Frame, text: &str, start: usize, max_cols: usize, fg: Color) 
                 Some(t) if t.start <= byte => (t.kind, t.scope),
                 _ => (TokenKind::Plain, 0),
             };
-            let color = if kind == TokenKind::Plain && scope == 0 { fg } else { f.theme.style_token(kind, scope).color };
+            let color = if kind == TokenKind::Plain && scope == 0 {
+                fg
+            } else {
+                f.theme.style_token(kind, scope).color
+            };
             match run {
                 Some((_, c)) if c == color => {}
                 _ => {
@@ -171,7 +185,10 @@ pub(crate) fn panel(
     let blocks: Vec<(f64, f64, f64, Color)> = MM_LINES.with(|c| {
         let mut c = c.borrow_mut();
         if c.0 != (text_id, theme_id, max_cols) {
-            *c = ((text_id, theme_id, max_cols), std::collections::HashMap::new());
+            *c = (
+                (text_id, theme_id, max_cols),
+                std::collections::HashMap::new(),
+            );
         }
         let mut out = Vec::new();
         for line in first..last {
