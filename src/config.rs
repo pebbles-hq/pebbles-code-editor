@@ -542,7 +542,10 @@ impl CodeEditor {
     }
     /// Characters that open the [`completion`](Self::completion) popup as they're typed
     /// (`.`), when no language service names its own.
-    pub fn completion_triggers(mut self, chars: impl IntoIterator<Item = impl Into<String>>) -> Self {
+    pub fn completion_triggers(
+        mut self,
+        chars: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
         self.completion_triggers = chars.into_iter().map(Into::into).collect();
         self
     }

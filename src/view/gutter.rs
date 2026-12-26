@@ -341,14 +341,15 @@ pub(crate) fn breakpoint_menu(f: &Frame, numbers: AnyWidget, rows: MarkRows) -> 
     context_menu(numbers)
         .width(240.0)
         .entries_with(move |e| {
-            let Some(&(_, n)) = rows
-                .borrow()
-                .iter()
-                .find(|(y, _)| e.position.x < bp_w + 4.0 && e.position.y >= *y && e.position.y < y + line_px)
-            else {
+            let Some(&(_, n)) = rows.borrow().iter().find(|(y, _)| {
+                e.position.x < bp_w + 4.0 && e.position.y >= *y && e.position.y < y + line_px
+            }) else {
                 return Vec::new();
             };
-            let ctx = crate::annotations::MenuContext { caret: (n, 0), ..Default::default() };
+            let ctx = crate::annotations::MenuContext {
+                caret: (n, 0),
+                ..Default::default()
+            };
             let mut out = Vec::new();
             for row in crate::annotations::arrange(menu(n)) {
                 match row {
