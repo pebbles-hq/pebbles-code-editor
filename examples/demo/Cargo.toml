@@ -8,6 +8,6 @@ publish = false
 [dependencies]
 # Same rev as the library's `pebbles` dep — otherwise cargo builds two copies of the
 # framework and the demo's `IntoWidget`/`Widget` bounds don't match the lib's editor type.
-pebbles = { git = "https://github.com/pebbles-hq/pebbles", rev = "1384419603c569cdc8a5dabec14771a46109f62c" }
+pebbles = { git = "https://github.com/pebbles-hq/pebbles", rev = "23f807d0136c14fa6e6660427beed6a7888e943c" }
 pebbles-code-editor = { path = "../..", version = "0.1.0" }
 
