@@ -236,6 +236,7 @@ pub fn code_editor(code: Signal<String>) -> CodeEditor {
         overview_ruler: true,
         linked_editing: true,
         color_decorators: true,
+        color_names: Default::default(),
         unicode_highlight: true,
         bracket_pair_guides: true,
         occurrences_highlight: true,
@@ -317,6 +318,7 @@ pub struct CodeEditor {
     bracket_pair_guides: bool,
     unicode_highlight: bool,
     color_decorators: bool,
+    color_names: std::rc::Rc<Vec<(String, [u8; 4])>>,
     linked_editing: bool,
     overview_ruler: bool,
     word_based_suggestions: bool,
@@ -797,9 +799,15 @@ impl CodeEditor {
         self.unicode_highlight = v;
         self
     }
-    /// Show a colour swatch (with a picker) before CSS colour literals (VS Code `editor.colorDecorators`, default on).
+    /// Show a colour swatch (with a picker) before CSS colour literals and Flutter's `Color(0xAARRGGBB)` (VS Code `editor.colorDecorators`, default on).
     pub fn color_decorators(mut self, v: bool) -> Self {
         self.color_decorators = v;
+        self
+    }
+    /// Names that stand for a colour (`("colorScheme.primary", [r, g, b, a])`): each gets a swatch where it is written as a whole word. A
+    /// name's swatch only shows; it has no picker, as its colour is set elsewhere.
+    pub fn color_names(mut self, names: std::rc::Rc<Vec<(String, [u8; 4])>>) -> Self {
+        self.color_names = names;
         self
     }
     /// Edit a markup tag's opening and closing names together (VS Code `editor.linkedEditing` + auto-rename tag). Active for HTML / XML / JSX / TSX / Markdown / Vue / Svelte.
@@ -1133,6 +1141,7 @@ pub(crate) struct Props {
     pub(crate) bracket_pair_guides: bool,
     pub(crate) unicode_highlight: bool,
     pub(crate) color_decorators: bool,
+    pub(crate) color_names: std::rc::Rc<Vec<(String, [u8; 4])>>,
     pub(crate) linked_editing: bool,
     pub(crate) overview_ruler: bool,
     pub(crate) word_based_suggestions: bool,
@@ -1314,6 +1323,7 @@ impl From<CodeEditor> for Props {
             overview_ruler: e.overview_ruler,
             linked_editing: e.linked_editing,
             color_decorators: e.color_decorators,
+            color_names: e.color_names,
             unicode_highlight: e.unicode_highlight,
             bracket_pair_guides: e.bracket_pair_guides,
             occurrences_highlight: e.occurrences_highlight,

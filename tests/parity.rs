@@ -141,6 +141,47 @@ fn ctrl_click_opens_links() {
     assert_eq!(opened.borrow().as_slice(), ["https://example.com/x"]);
 }
 
+/// A colour as Flutter writes it has a swatch before its name and keeps its notation; a colour the caller names shows one too, but
+/// pressing it opens nothing.
+#[test]
+fn flutter_colours_and_named_colours_have_a_swatch() {
+    let text = "a: Color(0xFFFF0000), b: scheme.primary";
+    let code = create_root_signal(String::from(text));
+    let mut h = Harness::new().window(700.0, 400.0);
+    h.mount_widget(
+        code_editor(code)
+            .language(lang::by_name("dart"))
+            .gutter(false)
+            .color_names(Rc::new(vec![("scheme.primary".into(), [9, 8, 7, 255])]))
+            .height(380.0),
+    );
+    h.frames(2);
+    let adv = 13.5 * 0.6;
+    let sz = (LINE * 0.55).min(adv * 1.2);
+    let before = |col: f64| Offset::new(14.0 + col * adv - sz / 2.0 - 1.0, row_y(0));
+    let field_of = |h: &mut Harness, hex: &str| {
+        h.semantics_tree()
+            .into_iter()
+            .find(|n| n.props.value.as_deref() == Some(hex))
+            .map(|n| n.bounds)
+    };
+    h.click(before(25.0));
+    h.frames(2);
+    assert!(
+        field_of(&mut h, "#090807").is_none(),
+        "a name has no picker"
+    );
+    h.click(before(3.0));
+    h.frames(2);
+    let f = field_of(&mut h, "#ff0000").expect("picker hex field");
+    h.click(Offset::new(f.center().x, f.center().y));
+    h.key(KeyInput::SelectAll);
+    h.key(KeyInput::Insert("#00ff0080".into()));
+    h.key(KeyInput::Enter);
+    h.frames(2);
+    assert_eq!(code.get(), "a: Color(0x8000FF00), b: scheme.primary");
+}
+
 #[test]
 fn colour_swatch_opens_picker_and_applies() {
     let code = create_root_signal(String::from("a { color: #ff0000; }"));
