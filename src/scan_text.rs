@@ -283,6 +283,53 @@ pub(crate) fn find_colors(line: &str) -> Vec<ColorLit> {
     out
 }
 
+/// Colours written as Flutter's `Color(0xAARRGGBB)` in `line`: each from its name to the end of its number.
+pub(crate) fn find_argb(line: &str) -> Vec<ColorLit> {
+    let mut out = Vec::new();
+    for (i, _) in line.match_indices("0x") {
+        let (start, end) = (i + 2, i + 10);
+        let before = line[..i].trim_end();
+        let Some(hex) = line
+            .get(start..end)
+            .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))
+        else {
+            continue;
+        };
+        if before.ends_with("Color(")
+            && !line[end..].starts_with(|c: char| c.is_ascii_alphanumeric())
+            && let Ok(v) = u32::from_str_radix(hex, 16)
+        {
+            let [a, r, g, b] = v.to_be_bytes();
+            out.push(ColorLit {
+                start: before.len() - "Color(".len(),
+                end,
+                rgba: [r, g, b, a],
+            });
+        }
+    }
+    out
+}
+
+/// The colours that `names` gives a value, where `line` writes one as a whole word (`colorScheme.primary`).
+pub(crate) fn find_named(line: &str, names: &[(String, [u8; 4])]) -> Vec<ColorLit> {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = Vec::new();
+    for (name, rgba) in names.iter().filter(|(n, _)| !n.is_empty()) {
+        for (i, _) in line.match_indices(name.as_str()) {
+            let end = i + name.len();
+            if line[..i].ends_with(word) || line[end..].starts_with(word) {
+                continue;
+            }
+            out.push(ColorLit {
+                start: i,
+                end,
+                rgba: *rgba,
+            });
+        }
+    }
+    out
+}
+
 /// Format an RGBA colour as a hex literal (`#rrggbb`, or `#rrggbbaa` when translucent).
 pub(crate) fn to_hex(rgba: [u8; 4]) -> String {
     if rgba[3] == 255 {
@@ -439,6 +486,20 @@ mod tests {
         assert_eq!(c[3].rgba, [0, 255, 0, 255]);
         assert_eq!(to_hex([255, 0, 16, 255]), "#ff0010");
         assert_eq!(to_hex([1, 2, 3, 4]), "#01020304");
+        // Flutter's number (alpha first), and names the caller knows; never a part of a longer word.
+        let c = find_argb(
+            "é Color(0xFF7C3AED), Color( 0x80000000 ), x = 0xFF7C3AED, Color(0xFF7C3AED1)",
+        );
+        assert_eq!(
+            c.iter().map(|c| c.rgba).collect::<Vec<_>>(),
+            [[0x7C, 0x3A, 0xED, 255], [0, 0, 0, 0x80]]
+        );
+        let names = [("scheme.primary".to_string(), [1, 2, 3, 255])];
+        let c = find_named(
+            "a: scheme.primary, scheme.primaryDim, myscheme.primary",
+            &names,
+        );
+        assert_eq!((c.len(), c[0].start, c[0].end), (1, 3, 17));
     }
 
     #[test]

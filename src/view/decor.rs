@@ -6,7 +6,9 @@
 use pebbles::prelude::*;
 
 use crate::geometry::line_end;
-use crate::scan_text::{UnicodeKind, control_symbol, find_colors, find_links, unicode_marks};
+use crate::scan_text::{
+    UnicodeKind, control_symbol, find_argb, find_colors, find_links, find_named, unicode_marks,
+};
 use crate::view::Frame;
 use crate::view::chrome::with_alpha;
 
@@ -280,24 +282,39 @@ pub(crate) fn color_swatches(
         }
         let ls = f.li.line_start_of(line);
         let text = &f.src[ls..line_end(f.src, ls)];
-        if !text.contains('#') && !text.contains("rgb") && !text.contains("hsl") {
-            continue;
+        let mut found: Vec<(crate::scan_text::ColorLit, bool)> = Vec::new();
+        if text.contains('#') || text.contains("rgb") || text.contains("hsl") {
+            found.extend(find_colors(text).into_iter().map(|c| (c, true)));
         }
-        for c in find_colors(text) {
+        if text.contains("Color(") {
+            found.extend(find_argb(text).into_iter().map(|c| (c, true)));
+        }
+        if !f.p.color_names.is_empty() {
+            found.extend(
+                find_named(text, &f.p.color_names)
+                    .into_iter()
+                    .map(|c| (c, false)),
+            );
+        }
+        for (c, picks) in found {
             let col = text[..c.start].chars().count();
             let (x, y) = f.xy(line, col);
             let sz = (f.line_px * 0.55).min(f.advance * 1.2);
             let color = Color::from_rgba8(c.rgba[0], c.rgba[1], c.rgba[2], c.rgba[3]);
             let at = ls + c.start;
-            let swatch = GestureDetector::new(
-                container().width(sz).height(sz).decoration(
-                    BoxDecoration::new()
-                        .color(color)
-                        .border(Border::new(f.theme.border, 1.0)),
-                ),
-            )
-            .cursor(pebbles::widgets::action_cursor())
-            .on_tap(action(move || picker.set(Some(at))));
+            let square = container().width(sz).height(sz).decoration(
+                BoxDecoration::new()
+                    .color(color)
+                    .border(Border::new(f.theme.border, 1.0)),
+            );
+            let swatch = if picks {
+                GestureDetector::new(square)
+                    .cursor(pebbles::widgets::action_cursor())
+                    .on_tap(action(move || picker.set(Some(at))))
+                    .into_widget()
+            } else {
+                square.into_widget()
+            };
             layers.push(
                 Positioned::new(swatch)
                     .left(x - sz - 1.0)
@@ -435,7 +452,11 @@ pub(crate) fn color_picker(
     let line = f.li.line_of(f.src, at);
     let ls = f.li.line_start_of(line);
     let text = &f.src[ls..line_end(f.src, ls)];
-    let Some(lit) = find_colors(text).into_iter().find(|c| ls + c.start == at) else {
+    let Some(lit) = find_colors(text)
+        .into_iter()
+        .chain(find_argb(text))
+        .find(|c| ls + c.start == at)
+    else {
         picker.set(None);
         return;
     };
@@ -445,11 +466,14 @@ pub(crate) fn color_picker(
         draft.set(crate::scan_text::to_hex(lit.rgba));
     }
     let apply = move |hex: String| {
-        // Keep the literal's notation: hex stays hex, functional notations become rgba().
+        // Keep the literal's notation: hex stays hex, Flutter's number a number, functional notations become rgba().
         let parsed = find_colors(&hex).into_iter().next();
         let Some(c) = parsed else { return };
         let new = if original.starts_with('#') {
             crate::scan_text::to_hex(c.rgba)
+        } else if original.starts_with("Color(") {
+            let [r, g, b, a] = c.rgba;
+            format!("Color(0x{a:02X}{r:02X}{g:02X}{b:02X}")
         } else {
             let [r, g, b, a] = c.rgba;
             if a == 255 {
