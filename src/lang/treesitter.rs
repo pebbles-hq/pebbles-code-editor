@@ -962,6 +962,7 @@ fn paint_into(
     cursor.set_match_limit(1024);
     let mut spans: Vec<(usize, usize, usize, (TokenKind, ScopeId))> = Vec::new();
     let mut ids: HashMap<(u32, String), ScopeId> = HashMap::new();
+    let mut above = Above::default();
     let mut matches = cursor.matches(&g.highlights, tree.root_node(), src.as_bytes());
     while let Some(m) = matches.next() {
         for c in m.captures() {
@@ -981,7 +982,7 @@ fn paint_into(
             }
             let id = match tm {
                 Some(tm) => {
-                    let metas = meta_stack(c.node);
+                    let metas = above.metas_of(tree.root_node(), c.node);
                     *ids.entry((c.index, format!("{metas}{tm}")))
                         .or_insert_with(|| {
                             let lang = g.root_scope.rsplit('.').next().unwrap_or("");
@@ -1020,29 +1021,47 @@ fn paint_into(
 /// One painted byte: its kind and interned scope stack.
 type Paint = Option<(TokenKind, ScopeId)>;
 
-/// The `meta.*` scopes of `node`'s ancestors, outermost first, each followed by a space.
-fn meta_stack(node: tree_sitter::Node<'_>) -> String {
-    let mut metas: Vec<&'static str> = Vec::new();
-    let mut n = node.parent();
-    let mut hops = 0;
-    while let Some(p) = n {
-        if let Some(m) = super::scope::meta_scope(p.kind())
-            && metas.last() != Some(&m)
-        {
-            metas.push(m);
+/// The ancestors of the captured nodes, kept from one to the next: they come in the order of the text, so most share theirs.
+/// (`Node::parent` walks down from the root each time, past every item of the file: a quarter of the time of a scrolled frame.)
+#[derive(Default)]
+struct Above<'t> {
+    /// From the root down to the node's parent.
+    way: Vec<tree_sitter::Node<'t>>,
+    /// The `meta.*` scopes of `way`, outermost first, each followed by a space.
+    metas: String,
+}
+
+impl<'t> Above<'t> {
+    /// The `meta.*` scopes of `node`'s ancestors.
+    fn metas_of(&mut self, root: tree_sitter::Node<'t>, node: tree_sitter::Node<'t>) -> &str {
+        let before = self.way.len();
+        if let Some(i) = self.way.iter().position(|a| a.id() == node.id()) {
+            self.way.truncate(i);
         }
-        hops += 1;
-        if hops > 32 {
-            break;
+        while self.way.last().is_some_and(|a| a.start_byte() > node.start_byte() || a.end_byte() < node.end_byte()) {
+            self.way.pop();
         }
-        n = p.parent();
+        let mut same = self.way.len() == before && before > 0;
+        if self.way.is_empty() && root.id() != node.id() {
+            self.way.push(root);
+        }
+        while let Some(c) = self.way.last().and_then(|a| a.child_with_descendant(node)).filter(|c| c.id() != node.id()) {
+            self.way.push(c);
+            same = false;
+        }
+        if !same {
+            self.metas.clear();
+            let mut last = None;
+            for m in self.way.iter().filter_map(|a| super::scope::meta_scope(a.kind())) {
+                if last != Some(m) {
+                    self.metas.push_str(m);
+                    self.metas.push(' ');
+                    last = Some(m);
+                }
+            }
+        }
+        &self.metas
     }
-    let mut out = String::new();
-    for m in metas.iter().rev() {
-        out.push_str(m);
-        out.push(' ');
-    }
-    out
 }
 
 /// Run-length encode a paint buffer into sorted, non-overlapping tokens.
@@ -1090,6 +1109,38 @@ pub const GRAMMAR_IDS: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    /// Every node of a file, in the order of the text and back: the ancestors kept from the last one give what a walk by parents gives.
+    #[test]
+    fn the_scopes_of_the_ancestors_are_the_ones_a_walk_up_finds() {
+        fn walk_up(node: tree_sitter::Node<'_>) -> String {
+            let mut metas: Vec<&'static str> = Vec::new();
+            let mut n = node.parent();
+            while let Some(p) = n {
+                if let Some(m) = super::super::scope::meta_scope(p.kind()) && metas.last() != Some(&m) {
+                    metas.push(m);
+                }
+                n = p.parent();
+            }
+            metas.iter().rev().map(|m| format!("{m} ")).collect()
+        }
+        let src = "mod a { impl T { fn f(&self) -> u8 { let c = |x: u8| { g(x, h()); x }; c(1) } } }\nfn b() { if x { y() } else { z::<A>() } }\nstruct S<T: Clone> { a: Vec<T>, }\n";
+        let g = super::grammar("rust").expect("the Rust grammar");
+        let mut parser = tree_sitter::Parser::new();
+        parser.set_language(&g.language).unwrap();
+        let tree = parser.parse(src, None).unwrap();
+        let mut all = Vec::new();
+        let mut todo = vec![tree.root_node()];
+        while let Some(n) = todo.pop() {
+            all.push(n);
+            todo.extend((0..n.child_count()).rev().filter_map(|i| n.child(i as u32)));
+        }
+        assert!(all.len() > 100);
+        let mut above = super::Above::default();
+        for n in all.iter().chain(all.iter().rev()).chain(all.iter().step_by(7)) {
+            assert_eq!(above.metas_of(tree.root_node(), *n), walk_up(*n), "{n:?}");
+        }
+    }
+
     use super::*;
 
     fn kinds_at(lang: &str, src: &str, needle: &str) -> Vec<TokenKind> {
