@@ -151,6 +151,8 @@ pub(crate) struct Store {
     pub(crate) inlay_key: Cell<Option<(u64, usize, usize)>>,
     pub(crate) lens_gate: RequestGate,
     pub(crate) lens_ver: Cell<Option<u64>>,
+    /// The document's text of the version last asked about ([`Lsp::with_doc`]).
+    pub(crate) text: std::cell::RefCell<Option<(u64, Rc<str>)>>,
     pub(crate) select_gate: RequestGate,
     /// Navigation history in this document: (back, forward) caret bytes.
     #[allow(clippy::type_complexity)]
@@ -381,7 +383,12 @@ impl Lsp {
     /// Run `f` with a [`lsp::DocRef`] for the current text and the text itself.
     pub(crate) fn with_doc<R>(&self, f: impl FnOnce(&lsp::DocRef, &str) -> R) -> R {
         let version = self.version();
-        let text = self.state.peek().text();
+        // The text of a version is put together once: scrolling asks for the hints of each new range.
+        let text = match &*self.store.text.borrow() {
+            Some((v, t)) if *v == version => t.clone(),
+            _ => Rc::from(self.state.peek().text()),
+        };
+        *self.store.text.borrow_mut() = Some((version, text.clone()));
         let doc = lsp::DocRef {
             uri: &self.uri,
             text: &text,
