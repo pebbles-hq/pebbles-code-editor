@@ -18,7 +18,7 @@ use crate::lang::scope::ScopeId;
 /// The visual style of one syntax token: a color plus optional weight/slant/underline.
 /// This is what makes styling "not just colors" — a theme can render comments italic,
 /// keywords bold, or deprecated identifiers underlined.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TokenStyle {
     /// The token's text color.
     pub color: Color,

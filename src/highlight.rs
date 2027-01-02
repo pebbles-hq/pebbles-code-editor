@@ -2,25 +2,86 @@
 //! rich-text [`TextSpan`]s, and the token-list transforms the virtualized renderer needs —
 //! slicing tokens to the visible window and overlaying semantic tokens over lexical ones.
 
-use pebbles::prelude::{TextSpan, span};
+use pebbles::prelude::{Color, TextSpan, span};
 
 use crate::lang::{Token, TokenKind};
-use crate::theme::EditorTheme;
+use crate::theme::{EditorTheme, TokenStyle};
 
-/// Build themed rich-text spans for `src`, styling each `tokens` run by its kind (color +
-/// bold/italic/underline from the theme) and the gaps between them as plain text.
-pub(crate) fn to_spans(
-    src: &str,
-    tokens: &[Token],
-    theme: &EditorTheme,
-    fs: f64,
-    font_family: &str,
-    weight: f32,
-) -> Vec<TextSpan> {
-    to_spans_tabbed(src, tokens, theme, fs, font_family, weight, 0)
+/// A line's (or a piece of a line's) text as the editor draws it: its runs of one style each. Two that are equal look the same.
+#[derive(PartialEq)]
+pub(crate) struct Runs {
+    text: String,
+    /// The end of each run in `text`, and its style.
+    runs: Vec<(usize, TokenStyle)>,
 }
 
-/// [`to_spans`] for a whole line drawn as one run: each tab becomes the spaces reaching its
+impl Runs {
+    /// `src` cut at its `tokens` (sorted, relative to `src`), styled by `theme`; `over` is a colour that lies over all of it.
+    pub(crate) fn new(
+        src: &str,
+        tokens: &[Token],
+        theme: &EditorTheme,
+        over: Option<Color>,
+    ) -> Self {
+        let mut runs: Vec<(usize, TokenStyle)> = Vec::with_capacity(tokens.len() * 2 + 1);
+        let mut at = 0usize;
+        let mut push = |at: &mut usize, end: usize, kind: TokenKind, scope: u16| {
+            if end > *at {
+                let mut st = theme.style_token(kind, scope);
+                st.color = over.unwrap_or(st.color);
+                runs.push((end, st));
+                *at = end;
+            }
+        };
+        for t in tokens {
+            let (start, end) = (t.start.min(src.len()), (t.start + t.len).min(src.len()));
+            if start < at || !src.is_char_boundary(start) || !src.is_char_boundary(end) {
+                continue;
+            }
+            push(&mut at, start, TokenKind::Plain, 0);
+            push(&mut at, end, t.kind, t.scope);
+        }
+        push(&mut at, src.len(), TokenKind::Plain, 0);
+        Runs {
+            text: src.to_string(),
+            runs,
+        }
+    }
+
+    pub(crate) fn spans(&self, fs: f64, font_family: &str, weight: f32) -> Vec<TextSpan> {
+        let mut at = 0;
+        self.runs
+            .iter()
+            .map(|&(end, st)| {
+                let text = self.text[at..end].to_string();
+                at = end;
+                styled(text, st, fs, font_family, weight)
+            })
+            .collect()
+    }
+}
+
+/// `text` in the style `st`.
+fn styled(text: String, st: TokenStyle, fs: f64, font_family: &str, weight: f32) -> TextSpan {
+    let mut sp = span(text)
+        .color(st.color)
+        .size(fs as f32)
+        .font_family(font_family);
+    if st.bold {
+        sp = sp.weight(weight.max(700.0));
+    } else if weight != 400.0 {
+        sp = sp.weight(weight);
+    }
+    if st.italic {
+        sp = sp.italic();
+    }
+    if st.underline {
+        sp = sp.underline();
+    }
+    sp
+}
+
+/// The spans of a whole line drawn as one run: each tab becomes the spaces reaching its
 /// tab stop (`ts` visual columns; `0` leaves tabs as they are).
 pub(crate) fn to_spans_tabbed(
     src: &str,
@@ -55,22 +116,7 @@ pub(crate) fn to_spans_tabbed(
             } else {
                 text.to_string()
             };
-            let mut sp = span(shown)
-                .color(st.color)
-                .size(fs as f32)
-                .font_family(font_family);
-            if st.bold {
-                sp = sp.weight(weight.max(700.0));
-            } else if weight != 400.0 {
-                sp = sp.weight(weight);
-            }
-            if st.italic {
-                sp = sp.italic();
-            }
-            if st.underline {
-                sp = sp.underline();
-            }
-            spans.push(sp);
+            spans.push(styled(shown, st, fs, font_family, weight));
         }
     };
     for t in tokens {
