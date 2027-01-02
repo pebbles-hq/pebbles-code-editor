@@ -3,11 +3,13 @@
 //! whitespace markers, and the carets. All are positioned by exact grid arithmetic and
 //! clipped to the visible-line window; this builder is a pure function of the [`Frame`].
 
+use std::rc::Rc;
+
 use pebbles::prelude::*;
 
 use crate::brackets::{DEFAULT_BRACKETS, find_bracket_match};
 use crate::geometry::line_end;
-use crate::highlight::{slice_tokens, to_spans};
+use crate::highlight::{Runs, slice_tokens};
 use crate::view::Frame;
 use crate::view::chrome::{band, with_alpha};
 
@@ -281,7 +283,28 @@ fn bracket_match(f: &Frame, layers: &mut Vec<AnyWidget>) {
 /// The highlighted text of the visible window, rendered one rich-text per VISUAL row — so
 /// folded lines aren't drawn and a wrapped line's segments each land on their own row. Tokens
 /// are sliced per segment.
+/// A piece of a row's text, drawn again only when something of it changed: a keystroke changes one row, and the others keep their
+/// shaped text as it is.
+#[derive(PartialEq)]
+struct RowText {
+    runs: Runs,
+    fs: f64,
+    family: Rc<str>,
+    weight: f32,
+    lh: f32,
+    spacing: f32,
+}
+
+fn row_text(p: &RowText) -> AnyWidget {
+    crate::debug::record_slice("row", 0.0);
+    text_rich(p.runs.spans(p.fs, &p.family, p.weight))
+        .line_height(p.lh)
+        .letter_spacing(p.spacing)
+        .into_widget()
+}
+
 fn code_text(f: &Frame, layers: &mut Vec<AnyWidget>) {
+    let family: Rc<str> = Rc::from(f.font_family);
     for line in f.first_line..=f.last_line {
         if f.disp.is_hidden(line) {
             continue;
@@ -309,28 +332,19 @@ fn code_text(f: &Frame, layers: &mut Vec<AnyWidget>) {
                     .find(|&&(x, y, _)| x <= bs && be <= y)
                     .map(|&(_, _, c)| c);
                 let toks = slice_tokens(f.tokens, bs, be);
-                let mut spans = to_spans(
-                    &f.src[bs..be],
-                    &toks,
-                    f.theme,
-                    f.fs,
-                    f.font_family,
-                    f.font_weight,
-                );
-                if let Some(c) = over {
-                    for sp in &mut spans {
-                        sp.color = Some(c);
-                    }
-                }
+                let text = RowText {
+                    runs: Runs::new(&f.src[bs..be], &toks, f.theme, over),
+                    fs: f.fs,
+                    family: family.clone(),
+                    weight: f.font_weight,
+                    lh: f.lh as f32,
+                    spacing: f.letter_spacing as f32,
+                };
                 layers.push(
-                    Positioned::new(
-                        text_rich(spans)
-                            .line_height(f.lh as f32)
-                            .letter_spacing(f.letter_spacing as f32),
-                    )
-                    .left(f.seg_char_x(&seg, a))
-                    .top(f.row_y(row))
-                    .into_widget(),
+                    Positioned::new(pebbles::core::component_memo(row_text, text))
+                        .left(f.seg_char_x(&seg, a))
+                        .top(f.row_y(row))
+                        .into_widget(),
                 );
             }
         }
